@@ -5,8 +5,16 @@
 //                        /zc:modules). Sent on the first tick and again every time someone asks.
 //   zc:registry_request  (empty) asks every pack to send its hello again. Essentials sends it on its first tick, so the
 //                        load order of the packs does not matter.
+//                        Optional fields: "menu":true (the pack has a modules menu, even without a command of its own)
+//                        and "hub":true (the pack has the central /zc:modules command, so far only Essentials).
 //   zc:modules_open      {"addon":"Border","player":"<player id>"} asks that pack to open its modules menu for that
 //                        player (used by /zc:modules in Essentials).
+//   zc:modules_set       {"addon":"Border","module":"particles","state":"off","player":"<player id>"} asks that pack to
+//                        turn one module on or off (state "" = just say its state; module "" = list them). The pack
+//                        answers the player in chat, or the server console when there is no player. Operators only.
+// When a hub is installed, each pack's own modules command (/zc:bordermodules, /zc:lagmodules, ...) is switched off and
+// points to /zc:modules <addon> instead. Without a hub the pack's own command works as before. (Commands can only be
+// registered at startup, before the packs can hear each other, so the command stays registered but refuses.)
 //   zc:audit             player|action|target|detail: a staff action (a setting changed, a command run). Essentials
 //                        writes it to its log as a STAFF line and, with its "console" module on, to the server
 //                        console / ContentLog file. AdminTools sends the same event.
@@ -17,7 +25,11 @@
 //
 // API:
 //   announcePerms(addon, [{ tag, label, bit? }])   this pack's permission tags (bit: AdminTools zc:p.<hex> bit, if any)
-//   announceModules(addon, command, open)          this pack's modules command and the function that opens its menu
+//   announceModules(addon, command, open, set?)    this pack's modules command, the function that opens its menu and
+//                                                  set(module, state, player?) -> answer text (for zc:modules_set)
+//   announceHub(addon)                             this pack has the central /zc:modules command (Essentials)
+//   hubPresent()                                   name of the pack with /zc:modules, or undefined if none is installed
+//   setModule(addon, module, state, player?)       turn a module of a pack on or off (here or in its own pack)
 //   addons                                         Map addon -> { perms, modules } of every pack heard so far (this one too)
 //   requestHello()                                 ask every pack to say hello again
 //   openModules(addon, player)                     open that pack's modules menu for a player (here or in its own pack)
@@ -25,12 +37,14 @@
 //   onAudit(fn)                                    Essentials only: take this pack's own audits directly (fn(player,
 //                                                  action, target, detail)) instead of through the script event
 import { world, system, CommandPermissionLevel } from "@minecraft/server";
+import { tagged } from "./style.js";
 
 const HELLO = "zc:registry_hello";
 const REQUEST = "zc:registry_request";
 const OPEN = "zc:modules_open";
+const SET = "zc:modules_set";
 
-const self = { addon: undefined, perms: [], modules: undefined, open: undefined };
+const self = { addon: undefined, perms: [], modules: undefined, open: undefined, set: undefined, hub: false };
 export const addons = new Map();
 const listeners = [];
 export function onRegistryChange(fn) { listeners.push(fn); }
@@ -48,7 +62,7 @@ function clean(o) {
     perms.push({ tag, label: str(p.label, 200) ?? tag, bit, addon });
   }
   const modules = typeof o.modules === "string" && /^[a-z0-9_]+:[a-z0-9_]+$/.test(o.modules) ? o.modules : undefined;
-  return { addon, perms, modules };
+  return { addon, perms, modules, menu: o.menu === true || modules !== undefined, hub: o.hub === true };
 }
 function store(o) {
   const c = clean(o);
@@ -64,6 +78,8 @@ function hello() {
   system.run(() => {
     pending = false;
     const msg = { addon: self.addon, perms: self.perms.map(({ tag, label, bit }) => (bit === undefined ? { tag, label } : { tag, label, bit })), modules: self.modules };
+    if (self.open) msg.menu = true;
+    if (self.hub) msg.hub = true;
     store(msg); // this pack's own entry, even if script events fail
     try { system.sendScriptEvent(HELLO, JSON.stringify(msg)); } catch (e) { console.warn(`[${self.addon}] registry hello failed: ${e}`); }
   });
@@ -74,11 +90,21 @@ export function announcePerms(addon, perms) {
   self.perms = perms;
   hello();
 }
-export function announceModules(addon, command, open) {
+export function announceModules(addon, command, open, set) {
   self.addon = addon;
   self.modules = command;
   self.open = open;
+  self.set = set;
   hello();
+}
+export function announceHub(addon) {
+  self.addon = addon;
+  self.hub = true;
+  hello();
+}
+export function hubPresent() {
+  for (const a of addons.values()) if (a.hub) return a.addon;
+  return undefined;
 }
 export function requestHello() {
   system.run(() => { try { system.sendScriptEvent(REQUEST, ""); } catch { } });
@@ -114,6 +140,22 @@ export function openModules(addon, player) {
   try { system.sendScriptEvent(OPEN, JSON.stringify({ addon, player: player.id })); } catch { }
 }
 
+function answer(player, text) {
+  if (player) { try { player.sendMessage(tagged(text)); } catch { } return; }
+  try { console.warn(`[${self.addon}] ${String(text).replace(/§./g, "")}`); } catch { }
+}
+function runSet(module, state, player) {
+  let text;
+  try { text = self.set(String(module ?? ""), String(state ?? ""), player); } catch (e) { text = `Could not change the module: ${e}`; }
+  if (text) answer(player, text);
+}
+export function setModule(addon, module, state, player) {
+  if (addon === self.addon && self.set) { system.run(() => runSet(module, state, player)); return; }
+  const msg = { addon, module: String(module ?? ""), state: String(state ?? "") };
+  if (player) msg.player = player.id;
+  system.run(() => { try { system.sendScriptEvent(SET, JSON.stringify(msg)); } catch { } });
+}
+
 system.afterEvents.scriptEventReceive.subscribe((e) => {
   try {
     if (e.id === HELLO) { const o = JSON.parse(e.message); if (o?.addon !== self.addon) store(o); }
@@ -124,6 +166,16 @@ system.afterEvents.scriptEventReceive.subscribe((e) => {
       const p = world.getEntity(String(o.player));
       // same rule as the modules command itself: operators only
       if (p?.typeId === "minecraft:player" && isDirector(p)) self.open(p)?.catch?.(() => { });
+    }
+    else if (e.id === SET && self.set) {
+      const o = JSON.parse(e.message);
+      if (o?.addon !== self.addon) return;
+      let p;
+      if (o.player !== undefined) {
+        p = world.getEntity(String(o.player));
+        if (p?.typeId !== "minecraft:player" || !isDirector(p)) return;
+      }
+      runSet(o.module, o.state, p);
     }
   } catch { }
 }, { namespaces: ["zc"] });

@@ -6,7 +6,9 @@
 //                               run from the console: lists the modules and their state
 //   /<command> <module> on|off  turns one module on or off
 // Operators only. <command> may be an array of names (the first is the main one, the rest are aliases); old names can
-// also be passed as the last argument.
+// also be passed as the last argument. An empty array registers no command (Essentials: its menu is in /zc:modules).
+// When a pack with the central /zc:modules command is installed (registry.js hubPresent()), this pack's own command
+// refuses and points to /zc:modules <title> instead; /zc:modules <title> [<module> on|off] reaches the same switches.
 //   defineModules(ns, command, title, defs, extras = [], aliases = [])
 // defs: { key, name?, label, category?, defaultOff? }. A module with defaultOff: true starts off until it is turned on
 // (saved as "+key"). A module with a name is shown by that name in the menu (the key is what the command uses).
@@ -16,7 +18,7 @@
 // The command is also announced to the other packs (registry.js), so /zc:modules in Essentials can list it.
 import { world, system, CommandPermissionLevel, CustomCommandStatus, CustomCommandParamType } from "@minecraft/server";
 import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
-import { announceModules, audit } from "./registry.js";
+import { announceModules, audit, hubPresent } from "./registry.js";
 import { tagged } from "./style.js";
 
 // Shows a form, waiting while the player still has the chat or another screen open.
@@ -48,7 +50,8 @@ export function defineModules(ns, commands, title, defs, extras = [], aliases = 
     });
     const save = () => {
         const v = [...[...off].filter((k) => !defaultOff.has(k)), ...[...defaultOff].filter((k) => !off.has(k)).map((k) => "+" + k)];
-        try { world.setDynamicProperty(KEY, JSON.stringify(v)); } catch { }
+        // a tick later: a command callback may not write world properties
+        system.run(() => { try { world.setDynamicProperty(KEY, JSON.stringify(v)); } catch { } });
     };
     const list = () => defs.map((d) => `§7- §f${d.key} ${off.has(d.key) ? "§coff" : "§aon"}§7: ${d.name ? d.name + ", " : ""}${d.label}`).join("\n");
 
@@ -110,7 +113,21 @@ export function defineModules(ns, commands, title, defs, extras = [], aliases = 
             if (!(await openCategory(player, cats[r.selection]))) return;
         }
     }
-    announceModules(title, command, openMenu);
+    // one module on or off (state "" = just say its state; key "" = list them); used by the command and /zc:modules
+    function apply(mod, state, who) {
+        const hub = hubPresent();
+        const cmd = hub || !command ? `/zc:modules ${title}` : `/${command}`;
+        if (mod === undefined || mod === null || mod === "") return { ok: true, message: `§e${title} modules:\n${list()}\n§7Use ${cmd} <module> on|off` };
+        const key = String(mod).toLowerCase();
+        if (!known.has(key)) return { ok: false, message: `Unknown module "${mod}". Modules: ${defs.map((d) => d.key).join(", ")}` };
+        const s = String(state ?? "").toLowerCase();
+        if (s !== "on" && s !== "off") return { ok: true, message: `${key} is ${off.has(key) ? "§coff" : "§aon"}§r. Use ${cmd} ${key} on|off` };
+        if (s === "on") off.delete(key); else off.add(key);
+        save();
+        audit(who, `turned ${title} module ${s}`, key);
+        return { ok: true, message: `${title}: ${key} is now ${s === "on" ? "§aon" : "§coff"}§r.` };
+    }
+    announceModules(title, command, openMenu, (mod, state, player) => apply(mod, state, player).message);
 
     system.beforeEvents.startup.subscribe((init) => {
         for (const name of names) init.customCommandRegistry.registerCommand({
@@ -120,22 +137,17 @@ export function defineModules(ns, commands, title, defs, extras = [], aliases = 
             cheatsRequired: false,
             optionalParameters: [{ name: "module", type: CustomCommandParamType.String }, { name: "state", type: CustomCommandParamType.String }],
         }, (origin, mod, state) => {
+            const hub = hubPresent();
+            if (hub) return { status: CustomCommandStatus.Failure, message: `/${name} is off because ${hub} is installed. Use /zc:modules ${title}${mod ? ` ${mod}${state ? ` ${state}` : ""}` : ""}` };
             if (mod === undefined || mod === null || mod === "") {
                 const src = origin.sourceEntity;
                 if (src?.typeId === "minecraft:player") {
                     system.run(() => { openMenu(src).catch(() => { }); });
                     return { status: CustomCommandStatus.Success, message: `Close the chat to open the ${title} modules menu.` };
                 }
-                return { status: CustomCommandStatus.Success, message: `§e${title} modules:\n${list()}\n§7Use /${command} <module> on|off` };
             }
-            const key = String(mod).toLowerCase();
-            if (!known.has(key)) return { status: CustomCommandStatus.Failure, message: `Unknown module "${mod}". Modules: ${defs.map((d) => d.key).join(", ")}` };
-            const s = String(state ?? "").toLowerCase();
-            if (s !== "on" && s !== "off") return { status: CustomCommandStatus.Success, message: `${key} is ${off.has(key) ? "§coff" : "§aon"}§r. Use /${command} ${key} on|off` };
-            if (s === "on") off.delete(key); else off.add(key);
-            save();
-            audit(origin.sourceEntity ?? origin.initiator, `turned ${title} module ${s}`, key);
-            return { status: CustomCommandStatus.Success, message: `${title}: ${key} is now ${s === "on" ? "§aon" : "§coff"}§r.` };
+            const r = apply(mod, state, origin.sourceEntity ?? origin.initiator);
+            return { status: r.ok ? CustomCommandStatus.Success : CustomCommandStatus.Failure, message: r.message };
         });
     });
     return (key) => !off.has(key);
