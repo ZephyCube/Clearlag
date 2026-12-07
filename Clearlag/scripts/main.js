@@ -26,8 +26,16 @@ function hasPermTag(player, key, bit) {
 // Clearlag (formerly ZephyCube AntiLag). Bedrock scripts cannot read per-chunk tick time, so chunks are ranked by
 // what usually causes lag: entity load (weighted by type). TPS is measured from real time.
 const ALERT_TAG = "zc:lag_alert";
-const LOW_TPS = 16;
-const ALERT_COOLDOWN_MS = 5 * 60 * 1000;
+// ---- Low-TPS alarm: server-wide TPS only (no per-chunk measurement) ----
+const ALERT = {
+    lowTps: 16,                // server TPS averaged over `windowSeconds` below this raises the alarm
+    windowSeconds: 10,         // one slow second (a world save, a chunk load spike) does not trigger it
+    recoverTps: 18,            // the alarm clears once the average is back at or above this
+    repeatMs: 5 * 60 * 1000,   // while the TPS stays low, remind at most this often
+    startupGraceMs: 60 * 1000  // ignore the first minute after the script loads (world loading is always slow)
+};
+const scriptStart = Date.now();
+let alarmActive = false;
 const DIMS = ["minecraft:overworld", "minecraft:nether", "minecraft:the_end"];
 
 // ---- Mob cap per chunk (stops piglin / mob farms from taking the server down) ----
@@ -87,7 +95,7 @@ const weight = (t) => WEIGHTS[t] ?? 3;
 let samples = [];       // recent TPS readings (one per second)
 let lastReal = Date.now();
 let lastTick = system.currentTick;
-let lastAlert = 0;
+let lastAlert = 0;      // when the last low-TPS alarm message went out
 let hotspots = [];      // last scan result
 
 system.runInterval(() => {
@@ -100,27 +108,43 @@ system.runInterval(() => {
     samples.push(tps);
     if (samples.length > 60) samples.shift();
     autoClearCheck(tps);
-    // alert when the TPS stays low (average of the last 5 s), not on a single slow second such as a world save
-    if (on("alerts") && samples.length >= 5 && avg(samples.slice(-5)) < LOW_TPS && now - lastAlert > ALERT_COOLDOWN_MS) {
-        lastAlert = now;
-        const res = scan();
-        const ents = statsText();
-        const top = res.slice(0, 3).map(h => `${h.dim.replace("minecraft:", "")} ${h.cx * 16 + 8}, ${h.cz * 16 + 8} (${h.count} ent)`).join(" | ");
-        console.warn(`[Clearlag] TPS ${tps.toFixed(1)}. Entities: ${ents}. Top chunks: ${top}`);
-        for (const p of world.getAllPlayers()) {
-            try { if (hasPermTag(p, "lag_alert", 10)) p.sendMessage(tagged(`§8[§bLag§8]§c TPS ${tps.toFixed(1)}. §7Entities: ${ents}. Top chunks: ${top}. §8/zc:lag list`)); } catch { }
-        }
-    }
+    if (on("alerts")) checkTpsAlarm(now); else alarmActive = false;
 }, 20);
 
-let lastStats = { total: 0, items: 0, by: new Map() };
-// "2669 (items 120) | zombified_piglin 1800, cow 300, hopper 120" from the last scan()
-function statsText() {
-    const top = [...lastStats.by.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5)
-        .map(([id, n]) => `${id.replace("minecraft:", "")} ${n}`).join(", ");
-    return `${lastStats.total} (items ${lastStats.items})${top ? " | " + top : ""}`;
+// Server-wide TPS alarm with debounce: raise once when the average drops below ALERT.lowTps, remind every
+// ALERT.repeatMs while it stays low, and send one "recovered" message when it is back above ALERT.recoverTps.
+function checkTpsAlarm(now) {
+    if (now - scriptStart < ALERT.startupGraceMs || samples.length < ALERT.windowSeconds) return;
+    const recent = samples.slice(-ALERT.windowSeconds);
+    const a = avg(recent), low = Math.min(...recent);
+    if (!alarmActive) {
+        if (a >= ALERT.lowTps) return;
+        alarmActive = true; lastAlert = now;
+        sendAlarm(`§c Server TPS is low: §f${a.toFixed(1)}§c (avg ${ALERT.windowSeconds} s, lowest ${low.toFixed(1)}). §7Entities: ${totalEntities()}. §8/zc:lag list`,
+            `Server TPS low: ${a.toFixed(1)} (avg ${ALERT.windowSeconds} s, lowest ${low.toFixed(1)})`);
+        return;
+    }
+    if (a >= ALERT.recoverTps) {
+        alarmActive = false;
+        sendAlarm(`§a Server TPS is back to §f${a.toFixed(1)}§a.`, `Server TPS recovered: ${a.toFixed(1)}`);
+        return;
+    }
+    if (a < ALERT.lowTps && now - lastAlert >= ALERT.repeatMs) {
+        lastAlert = now;
+        sendAlarm(`§c Server TPS still low: §f${a.toFixed(1)}§c (avg ${ALERT.windowSeconds} s, lowest ${low.toFixed(1)}). §7Entities: ${totalEntities()}. §8/zc:lag list`,
+            `Server TPS still low: ${a.toFixed(1)}`);
+    }
 }
 
+// to the console and to every player with zc:lag_alert (or bit 10 of the zc:p.<hex> bitmask)
+function sendAlarm(chat, log) {
+    console.warn(`[Clearlag] ${log}`);
+    for (const p of world.getAllPlayers()) {
+        try { if (hasPermTag(p, "lag_alert", 10)) p.sendMessage(tagged(`§8[§bLag§8]${chat}`)); } catch { }
+    }
+}
+
+let lastStats = { total: 0, items: 0, by: new Map() };
 function scan() {
     const out = [];
     const by = new Map(); let total = 0, items = 0;
