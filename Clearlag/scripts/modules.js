@@ -106,8 +106,9 @@ export function defineModules(ns, commands, title, defs, extras = [], aliases = 
                 if (r.module) save();
             };
             form.multiButtonRow([
-                { label: "§aOn", onClick: () => setTo(true), options: { disabled: isOn } },
-                { label: "§cOff", onClick: () => setTo(false), options: { disabled: isOff } },
+                // buttons show § color codes as plain text, so no colors here; the label above is colored
+                { label: "On", onClick: () => setTo(true), options: { disabled: isOn } },
+                { label: "Off", onClick: () => setTo(false), options: { disabled: isOff } },
             ]);
         }
         form.closeButton();

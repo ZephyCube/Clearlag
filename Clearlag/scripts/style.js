@@ -1,6 +1,6 @@
 // Chat look (same file in every pack, only NAME and TAGS differ).
 // Chat: every chat message this pack sends goes through tagged(): `player.sendMessage(tagged(text))`. It gives
-// "[!] [Clearlag] text" with gray brackets, a yellow "!", a white pack name, white text, §p highlights; red stays
+// "[!] text" with gray brackets, a yellow "!", white text, §p highlights; red stays
 // red. A message that already starts with the "[!]" mark is left as it is.
 // Chat is NOT patched on Player.prototype: on BDS the packs share that patch (each pack wraps the one before it), so a
 // patched pack tagged other packs' messages with its own name. Each pack now adds only its own tag.
@@ -12,7 +12,7 @@ const { ScreenDisplay } = mc;
 
 const NAME = "Clearlag";
 const MARK = "§7[§e!§7]";
-const PREFIX = `${MARK} §7[§f${NAME}§7]§r `;
+const PREFIX = `${MARK}§r `; // "[!] text": no pack name since 2026-12-09 (NAME is kept for reference)
 const TAGS = ["Lag", "AntiLag", "Clearlag"]; // old "[Tag]" lead-ins that the prefix replaces
 const CODE = /§[0-9a-fg-v]/g;
 const TAG_RE = TAGS.length

@@ -12,7 +12,7 @@ const on = defineModules("wl", "zc:lagmodules", "Clearlag", [
     { key: "autoclear", category: "Clearing", name: "Automatic clear on low TPS", label: "automatic mob and item clear on sustained low TPS (manual /zc:lag clear still works)" },
     { key: "antiredstone", category: "Redstone", name: "Anti-redstone (long lines)", label: "removes redstone lines longer than 30 blocks near players (every 5 s)" },
     { key: "clocks", category: "Redstone", name: "Clock and hopper chain detector", label: "finds redstone clocks and busy hopper chains near players, lists them in /zc:lag list and alerts zc:lag_alert players" },
-    { key: "clock_break", category: "Redstone", name: "Break redstone clocks", label: "breaks the fastest part of a redstone clock that keeps running for a minute (needs the detector; hoppers are never broken)", defaultOff: true },
+    { key: "clock_idle_off", category: "Redstone", name: "Turn off clocks nobody is near", label: "a redstone clock with no player within 48 blocks for 30 s is turned off, and back on when a player comes near (needs the detector)" },
 ]);
 // permissions shown in /zc:perms (Essentials)
 announcePerms("Clearlag", [{ tag: "zc:lag_alert", bit: 10, label: "Lag alerts: low TPS and mob cap messages" }]);
@@ -143,7 +143,7 @@ function checkTpsAlarm(now) {
 function sendAlarm(chat, log) {
     console.warn(`[Clearlag] ${log}`);
     for (const p of world.getAllPlayers()) {
-        try { if (hasPermTag(p, "lag_alert", 10)) p.sendMessage(tagged(`§8[§bLag§8]${chat}`)); } catch { }
+        try { if (hasPermTag(p, "lag_alert", 10)) p.sendMessage(tagged(`§7[§e!§7]${chat}`)); } catch { }
     }
 }
 
@@ -199,32 +199,32 @@ system.beforeEvents.startup.subscribe((init) => {
         if (action === "tps") {
             const last = samples[samples.length - 1] ?? 20;
             const min = samples.length ? Math.min(...samples) : 20;
-            return ok(`§8[§bLag§8]§7 TPS now ${last.toFixed(1)}, avg ${avg(samples).toFixed(1)}, min ${min.toFixed(1)} (last ${samples.length}s)`);
+            return ok(`§7[§e!§7]§7 TPS now ${last.toFixed(1)}, avg ${avg(samples).toFixed(1)}, min ${min.toFixed(1)} (last ${samples.length}s)`);
         }
         if (action === "list") {
             const res = scan();
             const clocks = on("clocks") ? clockLines() : [];
             const clockText = clocks.length ? `\n§7Redstone clocks and hopper chains:\n${clocks.join("\n")}` : "";
-            if (!res.length) return ok(`§8[§bLag§8]§7 No entities found.${clockText}`);
+            if (!res.length) return ok(`§7[§e!§7]§7 No entities found.${clockText}`);
             const lines = res.map((h, i) => {
                 const top = [...h.types.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, c]) => `${t.replace("minecraft:", "")} x${c}`).join(", ");
                 return `§e${i + 1}. §f${h.dim.replace("minecraft:", "")} ${h.cx * 16}..${h.cx * 16 + 15}, ${h.cz * 16}..${h.cz * 16 + 15} §7load ${h.score} (${h.count} ent: ${top})`;
             });
-            return ok(`§8[§bLag§8]§7 Top chunks by entity load (TPS ${(samples[samples.length - 1] ?? 20).toFixed(1)}):\n` + lines.join("\n") + clockText);
+            return ok(`§7[§e!§7]§7 Top chunks by entity load (TPS ${(samples[samples.length - 1] ?? 20).toFixed(1)}):\n` + lines.join("\n") + clockText);
         }
         if (action === "clear") {
-            if (clearAt) return ok("§8[§bLag§8]§7 A clear is already counting down.");
+            if (clearAt) return ok("§7[§e!§7]§7 A clear is already counting down.");
             startCountdown("a staff member started a clear", true);
             audit(p ?? "Console", "started a clear countdown");
-            return ok("§8[§bLag§8]§7 Clear countdown started.");
+            return ok("§7[§e!§7]§7 Clear countdown started.");
         }
         if (action === "cancel") {
-            if (!clearAt) return ok("§8[§bLag§8]§7 No clear is running.");
+            if (!clearAt) return ok("§7[§e!§7]§7 No clear is running.");
             clearAt = 0; notified = new Set(); clearManual = false;
             lastClear = Date.now();   // cooldown, so an automatic clear does not start again right away
-            try { world.sendMessage(tagged("§8[§bLag§8]§a Clear cancelled by staff.")); } catch { }
+            try { world.sendMessage(tagged("§7[§e!§7]§a Clear cancelled by staff.")); } catch { }
             audit(p ?? "Console", "cancelled the clear countdown");
-            return ok("§8[§bLag§8]§7 Cancelled.");
+            return ok("§7[§e!§7]§7 Cancelled.");
         }
         // tp
         const h = hotspots[(n ?? 0) - 1];
@@ -232,7 +232,7 @@ system.beforeEvents.startup.subscribe((init) => {
         if (!h) return { status: CustomCommandStatus.Failure, message: "Run /zc:lag list first, then /zc:lag tp <1-10>." };
         audit(p, "teleported to a lag hotspot", `#${n}`, `${h.dim.replace("minecraft:", "")} ${h.cx * 16 + 8}, ${h.cz * 16 + 8}, load ${h.score}`);
         system.run(() => { try { p.teleport({ x: h.cx * 16 + 8, y: h.y + 2, z: h.cz * 16 + 8 }, { dimension: world.getDimension(h.dim) }); } catch { } });
-        return ok(`§8[§bLag§8]§7 Teleporting to hotspot ${n}.`);
+        return ok(`§7[§e!§7]§7 Teleporting to hotspot ${n}.`);
     });
 });
 
@@ -325,7 +325,7 @@ function startCountdown(why, manual = false) {
 
 function announce(secs) {
     const what = AUTO.clearItems && AUTO.clearMobs ? "mobs and ground items" : (AUTO.clearItems ? "ground items" : "mobs");
-    try { world.sendMessage(tagged(`§8[§bLag§8]§e Clearing ${what} in §c${secs}§e second${secs === 1 ? "" : "s"}. §7Pick up what you want to keep!`)); } catch { }
+    try { world.sendMessage(tagged(`§7[§e!§7]§e Clearing ${what} in §c${secs}§e second${secs === 1 ? "" : "s"}. §7Pick up what you want to keep!`)); } catch { }
 }
 
 // non-player entities in all dimensions
@@ -352,7 +352,7 @@ function autoClearCheck(tps) {
     if (tps >= AUTO.cancelAboveTps) recovered++; else recovered = 0;
     if (recovered >= 5) {
         clearAt = 0; notified = new Set(); lastClear = now;
-        world.sendMessage(tagged("§8[§bLag§8]§a TPS is back to normal. Clear cancelled."));
+        world.sendMessage(tagged("§7[§e!§7]§a TPS is back to normal. Clear cancelled."));
         return;
     }
     // runs every second but the countdown messages use real time
@@ -406,7 +406,7 @@ function doClear() {
     }
     const msg = `Cleared ${mobs} mobs and ${items} ground items.`;
     console.warn(`[Clearlag] ${msg} Entities before ${before}.`);
-    try { world.sendMessage(tagged(`§8[§bLag§8]§a ${msg}`)); } catch { }
+    try { world.sendMessage(tagged(`§7[§e!§7]§a ${msg}`)); } catch { }
     // report the TPS a few seconds later
     system.runTimeout(() => {
         try {
