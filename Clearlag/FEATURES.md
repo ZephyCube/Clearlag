@@ -1,4 +1,4 @@
-# Clearlag 1.12.0
+# Clearlag 1.13.0
 
 Finds laggy chunks, caps mobs per chunk, clears mobs and items on low TPS and removes over-long redstone lines. TPS is measured from real time.
 
@@ -11,7 +11,7 @@ Finds laggy chunks, caps mobs per chunk, clears mobs and items on low TPS and re
 | Mob cap per chunk (`mobcap`) | Every 5 s, removes (no drops) same-type mobs above a cap inside a 9-block radius. Caps: piglins 20, brutes 10, hoglins/zoglins 12, zombie/Frostbite/skeleton 40, creeper/spider 30, enderman 20, witch 15, blaze/magma cube/slime 25, cow/pig/sheep 40, chicken 50, rabbit/goat/horse/mooshroom 30 |
 | Anti-redstone (long lines) (`antiredstone`) | Every 5 s, removes redstone lines longer than 30 blocks (dust, repeaters, comparators, torches) within 16 blocks of each player (y +-8), plus 3 random far chunks. Sends the player a message with the location. Merged from Utility Anti Redstone by FEBERNAISYSTUDIOS, slimmed down |
 | Clock and hopper chain detector (`clocks`) | Samples the redstone parts (observers, repeaters, comparators, torches, dust, pistons, droppers, dispensers, lamps) and hoppers within 24 blocks of players (one player every 2 s, up to 400 blocks watched). A part that changes 12+ times in 10 s is fast: 2+ fast parts in a chunk is a redstone clock, 4+ busy hoppers is a hopper chain. Shown in `/zc:lag list` and sent to `zc:lag_alert` players (once per spot per 10 min) |
-| Break redstone clocks (`clock_break`, off by default) | With the detector on: the fastest part of a clock that keeps running for a minute is broken (dropped as an item), and the alert says where. Hoppers are never broken |
+| Turn off clocks nobody is near (`clock_idle_off`) | With the detector on: a redstone clock with no player within 48 blocks for 30 s is turned off by taking out its fastest part (nothing drops), and the part is put back exactly as it was as soon as a player comes within 48 blocks (or the module is turned off). Saved in `wl:paused_clocks`, so it survives a restart. Hoppers are never touched |
 | Automatic clear on low TPS (`autoclear`) | Automatic clear: average TPS under 15 for 10 s and 400+ entities starts a 60 s chat countdown, then removes mobs and ground items (farm animals keep 20 per chunk). Cancels if TPS goes back above 17. 5 min cooldown |
 
 Never cleared: players, thrown tridents, villagers, zombie villagers, wandering traders, golems, armor stands, bosses, ender crystals, bees, allays, leashes, paintings, item frames, NPCs, happy ghasts, nautiluses, armadillos. Mobs tagged `zc:keep`, named, tamed, saddled, with a chest, leashed or ridden are never removed by the mob cap.
