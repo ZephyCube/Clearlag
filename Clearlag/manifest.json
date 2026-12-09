@@ -4,12 +4,8 @@
     "name": "Clearlag",
     "description": "Finds laggy chunks, caps mobs per chunk, clears mobs and items on low TPS, removes over-long redstone lines.",
     "uuid": "9e02619a-4b0f-5a68-9da0-2abd609fb08f",
-    "version": [1, 10, 0],
-    "min_engine_version": [
-      1,
-      21,
-      0
-    ]
+    "version": [1,  11,  0],
+    "min_engine_version": [1,  26,  70]
   },
   "modules": [
     {
@@ -40,7 +36,7 @@
     },
     {
       "module_name": "@minecraft/server-ui",
-      "version": "2.0.0"
+      "version": "2.4.0"
     }
   ]
 }

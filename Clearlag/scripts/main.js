@@ -49,7 +49,7 @@ const CAP = {
     perType: {
         "minecraft:zombified_piglin": 20, "minecraft:piglin": 20, "minecraft:piglin_brute": 10,
         "minecraft:hoglin": 12, "minecraft:zoglin": 12,
-        "minecraft:zombie": 40, "minecraft:skeleton": 40, "minecraft:creeper": 30, "minecraft:spider": 30,
+        "minecraft:zombie": 40, "minecraft:frostbite": 40, "minecraft:skeleton": 40, "minecraft:creeper": 30, "minecraft:spider": 30,
         "minecraft:enderman": 20, "minecraft:witch": 15, "minecraft:blaze": 25, "minecraft:magma_cube": 25, "minecraft:slime": 25,
         "minecraft:cow": 40, "minecraft:pig": 40, "minecraft:sheep": 40, "minecraft:chicken": 50, "minecraft:rabbit": 30,
         "minecraft:goat": 30, "minecraft:horse": 30, "minecraft:mooshroom": 30
