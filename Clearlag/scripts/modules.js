@@ -3,6 +3,9 @@
 //   /<command>                  run by a player: opens the modules menu. Page 1 lists the categories (with how many of
 //                               their modules are on), picking one opens page 2 with one switch per module of that
 //                               category. Saving or closing page 2 goes back to page 1.
+//                               With @minecraft/server-ui 2.4.0 or newer (Bedrock 26.70) page 2 shows an On and an Off
+//                               button side by side for each module instead, and a tap applies at once (no Save).
+//                               Older server-ui versions keep the toggles, so this file works in every pack.
 //                               run from the console: lists the modules and their state
 //   /<command> <module> on|off  turns one module on or off
 // Operators only. <command> may be an array of names (the first is the main one, the rest are aliases); old names can
@@ -17,7 +20,8 @@
 // set: (bool) => void }.
 // The command is also announced to the other packs (registry.js), so /zc:modules in Essentials can list it.
 import { world, system, CommandPermissionLevel, CustomCommandStatus, CustomCommandParamType } from "@minecraft/server";
-import { ActionFormData, ModalFormData, FormCancelationReason } from "@minecraft/server-ui";
+import * as ui from "@minecraft/server-ui";
+const { ActionFormData, ModalFormData, FormCancelationReason } = ui;
 import { announceModules, audit, hubPresent } from "./registry.js";
 import { tagged } from "./style.js";
 
@@ -66,8 +70,63 @@ export function defineModules(ns, commands, title, defs, extras = [], aliases = 
     for (const d of defs) catOf(d.category).defs.push(d);
     for (const x of extras) catOf(x.category).extras.push(x);
 
+    function reportChanges(player, cat, changed) {
+        if (!changed.length) return;
+        audit(player, `changed ${title} modules`, cat.name, changed.join(", "));
+        try { player.sendMessage(tagged(`${changed.join(", ")}.`)); } catch { }
+    }
+
+    // page 2 with server-ui 2.4.0+: a row of On / Off buttons per switch, applied as soon as one is tapped.
+    // Returns false when the player is gone or the form could not be shown.
+    async function openCategoryLive(player, cat) {
+        const rows = [
+            ...cat.defs.map((d) => ({
+                name: d.name ?? d.key, tip: d.name ? `${d.label} (/${command} ${d.key} on|off)` : d.label, module: true,
+                get: () => !off.has(d.key), set: (v) => { if (v) off.delete(d.key); else off.add(d.key); },
+            })),
+            ...cat.extras.map((x) => ({
+                name: x.label, tip: x.tooltip, module: false,
+                get: () => { try { return x.get() === true; } catch { return false; } }, set: (v) => x.set(v),
+            })),
+        ];
+        const stateText = (r, on) => `${r.name}: ${on ? "§aon" : "§coff"}`;
+        const changes = new Map(); // name -> final state
+        const form = new ui.CustomForm(player, `${title}: ${cat.name}`);
+        form.label("§7Tap On or Off. Changes apply at once.");
+        for (const r of rows) {
+            const on0 = r.get();
+            const isOn = new ui.ObservableBoolean(on0), isOff = new ui.ObservableBoolean(!on0);
+            const text = new ui.ObservableString(stateText(r, on0));
+            form.label(text, r.tip ? { tooltip: r.tip } : undefined);
+            const setTo = (v) => {
+                if (r.get() === v) return;
+                try { r.set(v); } catch { return; }
+                isOn.setData(v); isOff.setData(!v); text.setData(stateText(r, v));
+                changes.set(r.name, v);
+                if (r.module) save();
+            };
+            form.multiButtonRow([
+                { label: "§aOn", onClick: () => setTo(true), options: { disabled: isOn } },
+                { label: "§cOff", onClick: () => setTo(false), options: { disabled: isOff } },
+            ]);
+        }
+        form.closeButton();
+        let reason;
+        for (let i = 0; i < 30; i++) {
+            if (!player.isValid) return false;
+            reason = await form.show();
+            if (reason !== ui.DataDrivenScreenClosedReason?.UserBusy) break;
+            await new Promise((res) => system.runTimeout(res, 10));
+        }
+        reportChanges(player, cat, [...changes].map(([n, v]) => `${n} ${v ? "§aon" : "§coff"}§r`));
+        return reason !== ui.DataDrivenScreenClosedReason?.UserBusy;
+    }
+
     // page 2: the switches of one category. Returns false when the player is gone or the form could not be shown.
     async function openCategory(player, cat) {
+        if (typeof ui.CustomForm === "function" && typeof ui.CustomForm.prototype.multiButtonRow === "function") {
+            try { return await openCategoryLive(player, cat); } catch { /* fall back to the toggles below */ }
+        }
         const form = new ModalFormData().title(`${title}: ${cat.name}`);
         for (const d of cat.defs) form.toggle(d.name ?? d.key, { defaultValue: !off.has(d.key), tooltip: d.name ? `${d.label} (/${command} ${d.key} on|off)` : d.label });
         for (const x of cat.extras) form.toggle(x.label, { defaultValue: x.get() === true, tooltip: x.tooltip });
@@ -90,11 +149,8 @@ export function defineModules(ns, commands, title, defs, extras = [], aliases = 
             if (v === (x.get() === true)) return;
             try { x.set(v); changed.push(`${x.label} ${v ? "§aon" : "§coff"}§r`); } catch { }
         });
-        if (changed.length) {
-            save();
-            audit(player, `changed ${title} modules`, cat.name, changed.join(", "));
-            try { player.sendMessage(tagged(`${changed.join(", ")}.`)); } catch { }
-        }
+        if (changed.length) save();
+        reportChanges(player, cat, changed);
         return true;
     }
 
