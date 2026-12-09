@@ -3,6 +3,7 @@ import { world, system, Player, CommandPermissionLevel, CustomCommandStatus, Cus
 import { defineModules } from './modules.js';
 import { announcePerms, audit } from './registry.js';
 import { startAntiRedstone } from './antiredstone.js';
+import { startClockDetector, clockLines } from './clocks.js';
 
 // Modules (/zc:lagmodules opens a menu of categories, then their switches; /zc:lagmodules <module> off also works):
 const on = defineModules("wl", "zc:lagmodules", "Clearlag", [
@@ -10,6 +11,8 @@ const on = defineModules("wl", "zc:lagmodules", "Clearlag", [
     { key: "mobcap", category: "Clearing", name: "Mob cap per chunk", label: "per-chunk mob cap (stops piglin/mob farms from lagging the server)" },
     { key: "autoclear", category: "Clearing", name: "Automatic clear on low TPS", label: "automatic mob and item clear on sustained low TPS (manual /zc:lag clear still works)" },
     { key: "antiredstone", category: "Redstone", name: "Anti-redstone (long lines)", label: "removes redstone lines longer than 30 blocks near players (every 5 s)" },
+    { key: "clocks", category: "Redstone", name: "Clock and hopper chain detector", label: "finds redstone clocks and busy hopper chains near players, lists them in /zc:lag list and alerts zc:lag_alert players" },
+    { key: "clock_break", category: "Redstone", name: "Break redstone clocks", label: "breaks the fastest part of a redstone clock that keeps running for a minute (needs the detector; hoppers are never broken)", defaultOff: true },
 ]);
 // permissions shown in /zc:perms (Essentials)
 announcePerms("Clearlag", [{ tag: "zc:lag_alert", bit: 10, label: "Lag alerts: low TPS and mob cap messages" }]);
@@ -200,12 +203,14 @@ system.beforeEvents.startup.subscribe((init) => {
         }
         if (action === "list") {
             const res = scan();
-            if (!res.length) return ok("§8[§bLag§8]§7 No entities found.");
+            const clocks = on("clocks") ? clockLines() : [];
+            const clockText = clocks.length ? `\n§7Redstone clocks and hopper chains:\n${clocks.join("\n")}` : "";
+            if (!res.length) return ok(`§8[§bLag§8]§7 No entities found.${clockText}`);
             const lines = res.map((h, i) => {
                 const top = [...h.types.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([t, c]) => `${t.replace("minecraft:", "")} x${c}`).join(", ");
                 return `§e${i + 1}. §f${h.dim.replace("minecraft:", "")} ${h.cx * 16}..${h.cx * 16 + 15}, ${h.cz * 16}..${h.cz * 16 + 15} §7load ${h.score} (${h.count} ent: ${top})`;
             });
-            return ok(`§8[§bLag§8]§7 Top chunks by entity load (TPS ${(samples[samples.length - 1] ?? 20).toFixed(1)}):\n` + lines.join("\n"));
+            return ok(`§8[§bLag§8]§7 Top chunks by entity load (TPS ${(samples[samples.length - 1] ?? 20).toFixed(1)}):\n` + lines.join("\n") + clockText);
         }
         if (action === "clear") {
             if (clearAt) return ok("§8[§bLag§8]§7 A clear is already counting down.");
@@ -413,3 +418,4 @@ function doClear() {
 
 // Anti-redstone (merged from Utility Anti Redstone by FEBERNAISYSTUDIOS). No bypass: every player's surroundings are checked.
 startAntiRedstone(() => on("antiredstone"));
+startClockDetector(on, sendAlarm);
