@@ -1,6 +1,6 @@
 <p align="center"><img src="logo.png" alt="ZephyCube" width="160"></p>
 
-# Clearlag v1.11.0
+# Clearlag v1.12.0
 
 Finds laggy chunks, caps mobs per chunk, clears mobs and items on low TPS and removes over-long redstone lines. TPS is measured from real time.
 
@@ -9,7 +9,7 @@ Finds laggy chunks, caps mobs per chunk, clears mobs and items on low TPS and re
 
 ## Install
 
-Download `Clearlag-v1.11.0-BP.mcaddon` (behavior pack; this add-on has no resource pack) or `Clearlag-v1.11.0.mcpack` from the Releases page and open it. Or install by hand: copy the `Clearlag` folder into your world's `behavior_packs` folder and add its `uuid` and `version` (from `manifest.json`) to the world's `world_behavior_packs.json`. Needs Minecraft 1.26.70 or newer (since 1.11.0), `@minecraft/server` 2.8.0 and `@minecraft/server-ui` 2.4.0.
+Download `Clearlag-v1.12.0-BP.mcaddon` (behavior pack; this add-on has no resource pack) or `Clearlag-v1.12.0.mcpack` from the Releases page and open it. Or install by hand: copy the `Clearlag` folder into your world's `behavior_packs` folder and add its `uuid` and `version` (from `manifest.json`) to the world's `world_behavior_packs.json`. Needs Minecraft 1.26.70 or newer (since 1.11.0), `@minecraft/server` 2.8.0 and `@minecraft/server-ui` 2.4.0.
 
 ## Features (modules)
 `/zc:lagmodules` opens a menu of categories (Alerts, Clearing, Redstone); pick one to get an On and an Off button side by side for each switch, applied as soon as you tap (from the console it lists them); `/zc:lagmodules <module> on|off` also works. Saved in the world. Its permission tags show up in the Essentials `/zc:perms` menu and its menu in `/zc:modules` (when Essentials is installed). **With Essentials installed, `/zc:lagmodules` is switched off** (it answers with a pointer): use `/zc:modules Clearlag` for the menu and `/zc:modules Clearlag <module> on|off` instead.
@@ -19,6 +19,8 @@ Download `Clearlag-v1.11.0-BP.mcaddon` (behavior pack; this add-on has no resour
 | Low-TPS alerts (`alerts`) | When TPS stays under 16, players with the alert tag get the TPS, entity breakdown and top 3 chunks (at most every 5 min) |
 | Mob cap per chunk (`mobcap`) | Every 5 s, removes (no drops) same-type mobs above a cap inside a 9-block radius. Caps: piglins 20, brutes 10, hoglins/zoglins 12, zombie/Frostbite/skeleton 40, creeper/spider 30, enderman 20, witch 15, blaze/magma cube/slime 25, cow/pig/sheep 40, chicken 50, rabbit/goat/horse/mooshroom 30 |
 | Anti-redstone (long lines) (`antiredstone`) | Every 5 s, removes redstone lines longer than 30 blocks (dust, repeaters, comparators, torches) within 16 blocks of each player (y +-8), plus 3 random far chunks. Sends the player a message with the location. Merged from Utility Anti Redstone by FEBERNAISYSTUDIOS, slimmed down |
+| Clock and hopper chain detector (`clocks`) | Samples the redstone parts (observers, repeaters, comparators, torches, dust, pistons, droppers, dispensers, lamps) and hoppers within 24 blocks of players (one player every 2 s, up to 400 blocks watched). A part that changes 12+ times in 10 s is fast: 2+ fast parts in a chunk is a redstone clock, 4+ busy hoppers is a hopper chain. Shown in `/zc:lag list` and sent to `zc:lag_alert` players (once per spot per 10 min) |
+| Break redstone clocks (`clock_break`, off by default) | With the detector on: the fastest part of a clock that keeps running for a minute is broken (dropped as an item), and the alert says where. Hoppers are never broken |
 | Automatic clear on low TPS (`autoclear`) | Automatic clear: average TPS under 15 for 10 s and 400+ entities starts a 60 s chat countdown, then removes mobs and ground items (farm animals keep 20 per chunk). Cancels if TPS goes back above 17. 5 min cooldown |
 
 Never cleared: players, thrown tridents, villagers, zombie villagers, wandering traders, golems, armor stands, bosses, ender crystals, bees, allays, leashes, paintings, item frames, NPCs, happy ghasts, nautiluses, armadillos. Mobs tagged `zc:keep`, named, tamed, saddled, with a chest, leashed or ridden are never removed by the mob cap.
@@ -29,7 +31,7 @@ Tip (Bedrock 26.70): the dedicated server can now print its own performance warn
 | Command | Who | Use |
 | --- | --- | --- |
 | `/zc:lag` | operators | Show TPS now, average and minimum |
-| `/zc:lag list` | operators | Scan chunks by entity load (top 10) |
+| `/zc:lag list` | operators | Scan chunks by entity load (top 10), plus the redstone clocks and hopper chains found (module `clocks`) |
 | `/zc:lag tp <n>` | operators | Teleport to hotspot n of the last list |
 | `/zc:lag clear` | operators | Start the clear countdown now (works with `autoclear` off; not cancelled when TPS recovers, only by `/zc:lag cancel`) |
 | `/zc:lag cancel` | operators | Cancel a running countdown (starts the 5 min cooldown) |
