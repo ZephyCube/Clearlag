@@ -1,6 +1,6 @@
 <p align="center"><img src="logo.png" alt="ZephyCube" width="160"></p>
 
-# Clearlag v1.13.0
+# Clearlag v1.13.1
 
 Finds laggy chunks, caps mobs per chunk, clears mobs and items on low TPS and removes over-long redstone lines. TPS is measured from real time.
 
@@ -11,7 +11,7 @@ Chat messages from this add-on read `[!] Message` (no add-on name in front, sinc
 
 ## Install
 
-Download `Clearlag-v1.13.0-BP.mcaddon` (behavior pack; this add-on has no resource pack) or `Clearlag-v1.13.0.mcpack` from the Releases page and open it. Or install by hand: copy the `Clearlag` folder into your world's `behavior_packs` folder and add its `uuid` and `version` (from `manifest.json`) to the world's `world_behavior_packs.json`. Needs Minecraft 1.26.70 or newer (since 1.11.0), `@minecraft/server` 2.8.0 and `@minecraft/server-ui` 2.4.0.
+Download `Clearlag-v1.13.1-BP.mcaddon` (behavior pack; this add-on has no resource pack) or `Clearlag-v1.13.1.mcpack` from the Releases page and open it. Or install by hand: copy the `Clearlag` folder into your world's `behavior_packs` folder and add its `uuid` and `version` (from `manifest.json`) to the world's `world_behavior_packs.json`. Needs Minecraft 1.26.70 or newer (since 1.11.0), `@minecraft/server` 2.8.0 and `@minecraft/server-ui` 2.4.0.
 
 ## Features (modules)
 `/zc:lagmodules` opens a menu of categories (Alerts, Clearing, Redstone); pick one to get an On and an Off button side by side for each switch, applied as soon as you tap (from the console it lists them); `/zc:lagmodules <module> on|off` also works. Saved in the world. Its permission tags show up in the Essentials `/zc:perms` menu and its menu in `/zc:modules` (when Essentials is installed). **With Essentials installed, `/zc:lagmodules` is switched off** (it answers with a pointer): use `/zc:modules Clearlag` for the menu and `/zc:modules Clearlag <module> on|off` instead.
