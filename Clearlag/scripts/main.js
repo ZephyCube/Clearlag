@@ -80,6 +80,8 @@ const NEVER_CLEAR = new Set(["minecraft:player", "minecraft:thrown_trident", "mi
     "minecraft:wandering_trader", "minecraft:iron_golem", "minecraft:snow_golem", "minecraft:copper_golem", "minecraft:armor_stand",
     "minecraft:wither", "minecraft:ender_dragon", "minecraft:warden", "minecraft:elder_guardian", "minecraft:ender_crystal",
     "minecraft:bee", "minecraft:allay", "minecraft:leash_knot", "minecraft:painting", "minecraft:item_frame", "minecraft:glow_item_frame",
+    "minecraft:boat", "minecraft:chest_boat", "minecraft:minecart", "minecraft:chest_minecart", "minecraft:hopper_minecart",
+    "minecraft:tnt_minecart", "minecraft:command_block_minecart",   // vehicles, and what they carry
     "minecraft:npc", "minecraft:happy_ghast", "minecraft:nautilus", "minecraft:zombie_nautilus", "minecraft:armadillo"]);
 let clearAt = 0;          // 0 = no countdown running
 let clearManual = false;  // countdown started by staff: TPS recovery does not cancel it
@@ -373,7 +375,17 @@ function runCountdownTick() {
 }
 
 // finer countdown (every 5 ticks) so messages are on time; at very low TPS this is just as slow as the server
-system.runInterval(() => { try { if (clearAt) runCountdownTick(); } catch { } }, 5);
+system.runInterval(() => {
+    try {
+        if (!clearAt) return;
+        if (!clearManual && !on("autoclear")) { // the module was turned off during an automatic countdown
+            clearAt = 0; notified = new Set();
+            world.sendMessage(tagged("§7[§e!§7]§a Clear cancelled."));
+            return;
+        }
+        runCountdownTick();
+    } catch { }
+}, 5);
 
 const keepMob = keepEntity;
 
