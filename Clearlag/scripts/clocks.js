@@ -8,7 +8,7 @@
 // /zc:lag list shows the worst spots under the entity hotspots. Players with the zc:lag_alert tag are told once per
 // spot (at most every 10 minutes).
 // With clock_idle_off on, a clock that keeps running while no player is within IDLE_RANGE blocks for IDLE_MS is turned
-// off: its fastest part is taken out (no drop) and remembered in the world property wl:paused_clocks. As soon as a
+// off: its fastest repeater, comparator, torch, observer or dust is taken out (no drop) and remembered in the world property wl:paused_clocks. As soon as a
 // player comes within IDLE_RANGE again the part is put back exactly as it was, so the clock runs again. Nothing is
 // lost or broken. Hoppers are never touched.
 import { world, system, BlockVolume, BlockPermutation } from "@minecraft/server";
@@ -17,6 +17,10 @@ const PARTS = ["minecraft:observer", "minecraft:powered_repeater", "minecraft:un
     "minecraft:unpowered_comparator", "minecraft:redstone_torch", "minecraft:unlit_redstone_torch", "minecraft:redstone_wire",
     "minecraft:piston", "minecraft:sticky_piston", "minecraft:dropper", "minecraft:dispenser", "minecraft:redstone_lamp", "minecraft:lit_redstone_lamp"];
 const HOPPER = "minecraft:hopper";
+// Only these are ever taken out to pause a clock. Droppers and dispensers hold items (they would be deleted), and
+// pistons and lamps can take what is attached to them with them.
+const PAUSABLE = new Set(["minecraft:observer", "minecraft:powered_repeater", "minecraft:unpowered_repeater", "minecraft:powered_comparator",
+    "minecraft:unpowered_comparator", "minecraft:redstone_torch", "minecraft:unlit_redstone_torch", "minecraft:redstone_wire"]);
 const SCAN_R = 24, SCAN_Y = 12;
 const WATCH_MAX = 400;
 const SAMPLE_TICKS = 3;          // not a divisor of the usual 2- and 4-tick clock periods, so they are not missed
@@ -55,7 +59,7 @@ export function clockLines(max = 5) {
 }
 
 function readPaused() { try { const v = JSON.parse(world.getDynamicProperty(PAUSED_KEY) ?? "[]"); return Array.isArray(v) ? v : []; } catch { return []; } }
-function writePaused(v) { try { world.setDynamicProperty(PAUSED_KEY, v.length ? JSON.stringify(v) : undefined); } catch { } }
+function writePaused(v) { try { world.setDynamicProperty(PAUSED_KEY, v.length ? JSON.stringify(v) : undefined); return true; } catch { return false; } }
 function playerNear(dimId, x, z) {
     for (const p of world.getAllPlayers()) {
         try { if (p.dimension.id === dimId && Math.abs(p.location.x - x) <= IDLE_RANGE && Math.abs(p.location.z - z) <= IDLE_RANGE) return true; } catch { }
@@ -135,9 +139,13 @@ export function startClockDetector(isOn, alarm) {
             const cx = Math.floor(w.loc.x / 16), cz = Math.floor(w.loc.z / 16), k = `${w.dim.id}|${cx}|${cz}`;
             let s = spots.get(k);
             if (!s) spots.set(k, s = { dim: w.dim.id, cx, cz, kind: undefined, parts: 0, hoppers: 0, fastest: undefined, since: now, alerted: 0 });
-            if (!seen.has(k)) { seen.add(k); s.parts = 0; s.hoppers = 0; s.fastest = undefined; }
+            if (!seen.has(k)) { seen.add(k); s.parts = 0; s.hoppers = 0; s.fastest = undefined; s.pause = undefined; }
             if (w.type === HOPPER) s.hoppers++;
-            else { s.parts++; if (!s.fastest || w.changes.length > s.fastest.changes.length) s.fastest = w; }
+            else {
+                s.parts++;
+                if (!s.fastest || w.changes.length > s.fastest.changes.length) s.fastest = w;
+                if (PAUSABLE.has(w.type) && (!s.pause || w.changes.length > s.pause.changes.length)) s.pause = w;
+            }
         }
         for (const [k, s] of spots) {
             if (!seen.has(k)) { spots.delete(k); continue; }
@@ -150,17 +158,18 @@ export function startClockDetector(isOn, alarm) {
                     `${s.kind === "hopper" ? "Hopper chain" : "Redstone clock"} near ${where} (${s.parts} parts, ${s.hoppers} hoppers)`);
             }
             // a clock nobody is near: turn it off after IDLE_MS by taking out its fastest part (put back later)
-            if (s.kind !== "clock" || !isOn("clock_idle_off") || !s.fastest) { s.idleSince = 0; continue; }
+            if (s.kind !== "clock" || !isOn("clock_idle_off") || !s.pause) { s.idleSince = 0; continue; }
             if (playerNear(s.dim, s.cx * 16 + 8, s.cz * 16 + 8)) { s.idleSince = 0; continue; }
             if (!s.idleSince) { s.idleSince = now; continue; }
             if (now - s.idleSince < IDLE_MS) continue;
-            const f = s.fastest;
+            const f = s.pause;
             try {
                 const b = f.dim.getBlock(f.loc);
-                if (b && PARTS.includes(b.typeId)) {
+                if (b && PAUSABLE.has(b.typeId)) {
                     const entry = { d: f.dim.id, x: f.loc.x, y: f.loc.y, z: f.loc.z, id: b.typeId, st: b.permutation.getAllStates() };
+                    const list = readPaused(); list.push(entry);
+                    if (!writePaused(list)) continue; // cannot be remembered: leave it in place
                     b.setType("minecraft:air");
-                    const list = readPaused(); list.push(entry); writePaused(list);
                     alarm(`§e Turned off a redstone clock nobody was near at §f${f.dim.id.replace("minecraft:", "")} ${f.loc.x} ${f.loc.y} ${f.loc.z}§e (back on when a player comes near).`,
                         `Paused redstone clock at ${f.dim.id} ${f.loc.x} ${f.loc.y} ${f.loc.z} (${b.typeId})`);
                 }
